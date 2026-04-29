@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 final class SettingsStore {
     private static final String PREFS = "sms_gateway_settings";
     private static final String KEY_WEBHOOK_URL = "webhook_url";
+    private static final String KEY_LINE_CHANNEL_ACCESS_TOKEN = "line_channel_access_token";
+    private static final String KEY_LINE_RECIPIENT_ID = "line_recipient_id";
     private static final String KEY_INCLUDE_BODY = "include_body";
     private static final String KEY_BACKGROUND_ENABLED = "background_enabled";
 
@@ -18,6 +20,22 @@ final class SettingsStore {
 
     static void setWebhookUrl(Context context, String value) {
         prefs(context).edit().putString(KEY_WEBHOOK_URL, value.trim()).apply();
+    }
+
+    static String getLineChannelAccessToken(Context context) {
+        return prefs(context).getString(KEY_LINE_CHANNEL_ACCESS_TOKEN, "");
+    }
+
+    static void setLineChannelAccessToken(Context context, String value) {
+        prefs(context).edit().putString(KEY_LINE_CHANNEL_ACCESS_TOKEN, value.trim()).apply();
+    }
+
+    static String getLineRecipientId(Context context) {
+        return prefs(context).getString(KEY_LINE_RECIPIENT_ID, "");
+    }
+
+    static void setLineRecipientId(Context context, String value) {
+        prefs(context).edit().putString(KEY_LINE_RECIPIENT_ID, value.trim()).apply();
     }
 
     static boolean includeMessageBody(Context context) {

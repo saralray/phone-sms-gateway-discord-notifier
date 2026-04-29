@@ -1,14 +1,16 @@
-# SMS Discord Gateway
+# SMS Gateway
 
-Small Android app that forwards incoming SMS messages from the phone to a Discord webhook.
+Small Android app that forwards incoming SMS messages from the phone to Discord and/or a LINE bot.
 
 ## Features
 
 - Runtime `RECEIVE_SMS` permission request.
 - Discord webhook URL saved locally on the device.
+- LINE channel access token and recipient ID saved locally on the device.
 - Incoming SMS forwarding with sender, timestamp, and body.
 - Optional toggle to hide SMS body content.
 - Foreground background service with a persistent notification.
+- Local in-app log with recent receive/send results.
 - Discord mention parsing disabled to avoid accidental pings.
 - Test button to verify the webhook before waiting for a real SMS.
 
@@ -17,11 +19,14 @@ Small Android app that forwards incoming SMS messages from the phone to a Discor
 1. Open this directory in Android Studio.
 2. Let Android Studio sync the Gradle project.
 3. Build and install the `app` module on an Android phone with a SIM/eSIM that can receive SMS.
-4. Create a Discord webhook in the target channel.
-5. Open the app, paste the webhook URL, save it, and allow SMS receiving permission.
+4. Configure at least one destination:
+   - Discord: create a webhook in the target channel and paste the webhook URL.
+   - LINE: paste your Messaging API channel access token and recipient ID.
+5. Open the app, save settings, and allow SMS receiving permission.
 6. Allow notifications if prompted.
 7. Press **Start background service**.
 8. Press **Send test to Discord** to confirm the webhook works.
+9. Check the in-app log if a send fails.
 
 The project uses:
 
@@ -30,9 +35,21 @@ The project uses:
 - `compileSdk` / `targetSdk` `35`
 - No third-party runtime dependencies
 
+## LINE setup
+
+Use the LINE Developers console to create or configure a Messaging API channel. The app needs:
+
+- A channel access token.
+- A recipient ID:
+  - User ID starts with `U`.
+  - Group ID starts with `C`.
+  - Room ID starts with `R`.
+
+For a LINE push message to be delivered, the user must have added your LINE Official Account as a friend, or the bot must be in the target group/room.
+
 ## Notes
 
-- The webhook URL is a secret. Anyone with it can post to that Discord channel.
+- The Discord webhook URL and LINE channel access token are secrets.
 - Keep the persistent notification active for the most reliable background operation.
 - Some Android vendors restrict background work aggressively. If messages stop forwarding, disable battery optimization for this app.
 - This app forwards only messages received while it is installed and has SMS permission.

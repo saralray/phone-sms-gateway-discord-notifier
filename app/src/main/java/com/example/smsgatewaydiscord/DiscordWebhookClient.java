@@ -1,7 +1,6 @@
 package com.example.smsgatewaydiscord;
 
 import android.content.Context;
-import android.text.format.DateFormat;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -60,20 +59,12 @@ final class DiscordWebhookClient {
     }
 
     private static JSONObject buildPayload(Context context, SmsMessageData sms) throws JSONException {
-        String when = DateFormat.format("yyyy-MM-dd HH:mm:ss z", sms.timestampMillis).toString();
-        boolean includeBody = SettingsStore.includeMessageBody(context);
-
-        StringBuilder content = new StringBuilder();
-        content.append("New SMS received\n");
-        content.append("From: ").append(sms.sender).append('\n');
-        content.append("Time: ").append(when);
-        if (includeBody) {
-            content.append("\n\n").append(sms.body);
-        }
-
         JSONObject payload = new JSONObject();
         payload.put("username", "Android SMS Gateway");
-        payload.put("content", truncate(content.toString(), DISCORD_CONTENT_LIMIT));
+        payload.put("content", GatewayMessageFormatter.truncate(
+                GatewayMessageFormatter.formatSms(context, sms),
+                DISCORD_CONTENT_LIMIT
+        ));
 
         JSONObject allowedMentions = new JSONObject();
         allowedMentions.put("parse", new JSONArray());
@@ -133,10 +124,4 @@ final class DiscordWebhookClient {
         }
     }
 
-    private static String truncate(String value, int limit) {
-        if (value.length() <= limit) {
-            return value;
-        }
-        return value.substring(0, limit - 15) + "\n...[truncated]";
-    }
 }

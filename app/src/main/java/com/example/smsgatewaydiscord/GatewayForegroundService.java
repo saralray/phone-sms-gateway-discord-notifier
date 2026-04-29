@@ -19,6 +19,7 @@ public final class GatewayForegroundService extends Service {
         super.onCreate();
         createNotificationChannel();
         startInForeground();
+        GatewayLog.add(this, "Foreground service created");
     }
 
     @Override
@@ -30,6 +31,7 @@ public final class GatewayForegroundService extends Service {
     @Override
     public void onDestroy() {
         SettingsStore.setBackgroundEnabled(this, false);
+        GatewayLog.add(this, "Foreground service destroyed");
         super.onDestroy();
     }
 
@@ -55,7 +57,7 @@ public final class GatewayForegroundService extends Service {
 
         Notification notification = builder
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("SMS Discord Gateway")
+                .setContentTitle("SMS Gateway")
             .setContentText("Running in background and waiting for SMS")
             .setContentIntent(contentIntent)
             .setOngoing(true)

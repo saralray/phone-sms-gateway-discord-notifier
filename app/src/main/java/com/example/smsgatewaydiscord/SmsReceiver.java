@@ -23,14 +23,16 @@ public final class SmsReceiver extends BroadcastReceiver {
         SmsMessageData sms = extractSms(intent);
         if (sms == null) {
             Log.w(TAG, "SMS broadcast did not contain messages");
+            GatewayLog.add(context, "Received SMS broadcast without message content");
             return;
         }
 
+        GatewayLog.add(context, "Received SMS from " + sms.sender);
         PendingResult pendingResult = goAsync();
         Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             try {
-                DiscordWebhookClient.postSms(appContext, sms);
+                GatewaySender.postSms(appContext, sms);
             } finally {
                 pendingResult.finish();
             }

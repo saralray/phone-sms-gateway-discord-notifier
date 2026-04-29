@@ -8,7 +8,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="SMS Discord Gateway"
+        android:label="SMS Gateway"
         android:theme="@style/AppTheme">
         <activity
             android:name="com.example.smsgatewaydiscord.MainActivity"

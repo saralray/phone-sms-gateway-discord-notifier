@@ -26,10 +26,13 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private EditText webhookInput;
+    private EditText lineTokenInput;
+    private EditText lineRecipientInput;
     private TextView permissionStatus;
     private TextView notificationStatus;
     private TextView backgroundStatus;
     private TextView saveStatus;
+    private TextView logText;
     private Button permissionButton;
     private Button notificationButton;
     private Button backgroundButton;
@@ -45,6 +48,7 @@ public final class MainActivity extends Activity {
         if (SettingsStore.backgroundEnabled(this)) {
             startGatewayService();
         }
+        refreshLog();
     }
 
     @Override
@@ -62,8 +66,16 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_RECEIVE_SMS) {
             refreshPermissionState();
+            GatewayLog.add(this, hasSmsPermission()
+                    ? "SMS permission granted"
+                    : "SMS permission not granted");
+            refreshLog();
         } else if (requestCode == REQUEST_POST_NOTIFICATIONS) {
             refreshNotificationState();
+            GatewayLog.add(this, hasNotificationPermission()
+                    ? "Notification permission granted"
+                    : "Notification permission not granted");
+            refreshLog();
         }
     }
 
@@ -77,13 +89,13 @@ public final class MainActivity extends Activity {
         scrollView.addView(content);
 
         TextView title = new TextView(this);
-        title.setText("SMS Discord Gateway");
+        title.setText("SMS Gateway");
         title.setTextSize(24);
         title.setGravity(Gravity.START);
         content.addView(title, matchWidthWrapHeight());
 
         TextView description = new TextView(this);
-        description.setText("Forward received SMS messages on this phone to a Discord webhook.");
+        description.setText("Forward received SMS messages on this phone to Discord or LINE.");
         description.setTextSize(15);
         description.setPadding(0, dp(8), 0, dp(16));
         content.addView(description, matchWidthWrapHeight());
@@ -96,9 +108,28 @@ public final class MainActivity extends Activity {
         content.addView(webhookInput, matchWidthWrapHeight());
 
         Button saveButton = new Button(this);
-        saveButton.setText("Save webhook");
-        saveButton.setOnClickListener(v -> saveWebhook());
+        saveButton.setText("Save settings");
+        saveButton.setOnClickListener(v -> saveSettings());
         content.addView(saveButton, matchWidthWrapHeightWithTopMargin(12));
+
+        TextView lineTitle = new TextView(this);
+        lineTitle.setText("LINE Bot");
+        lineTitle.setTextSize(18);
+        content.addView(lineTitle, matchWidthWrapHeightWithTopMargin(24));
+
+        lineTokenInput = new EditText(this);
+        lineTokenInput.setHint("LINE channel access token");
+        lineTokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        lineTokenInput.setSingleLine(true);
+        lineTokenInput.setText(SettingsStore.getLineChannelAccessToken(this));
+        content.addView(lineTokenInput, matchWidthWrapHeightWithTopMargin(8));
+
+        lineRecipientInput = new EditText(this);
+        lineRecipientInput.setHint("LINE recipient ID, for example U..., C..., or R...");
+        lineRecipientInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        lineRecipientInput.setSingleLine(true);
+        lineRecipientInput.setText(SettingsStore.getLineRecipientId(this));
+        content.addView(lineRecipientInput, matchWidthWrapHeightWithTopMargin(8));
 
         Switch includeBodySwitch = new Switch(this);
         includeBodySwitch.setText("Include SMS message body");
@@ -133,7 +164,7 @@ public final class MainActivity extends Activity {
         content.addView(backgroundButton, matchWidthWrapHeightWithTopMargin(8));
 
         testButton = new Button(this);
-        testButton.setText("Send test to Discord");
+        testButton.setText("Send test message");
         testButton.setOnClickListener(v -> sendTestMessage());
         content.addView(testButton, matchWidthWrapHeightWithTopMargin(20));
 
@@ -142,23 +173,68 @@ public final class MainActivity extends Activity {
         saveStatus.setPadding(0, dp(12), 0, 0);
         content.addView(saveStatus, matchWidthWrapHeight());
 
+        TextView logTitle = new TextView(this);
+        logTitle.setText("Log");
+        logTitle.setTextSize(18);
+        content.addView(logTitle, matchWidthWrapHeightWithTopMargin(24));
+
+        LinearLayout logButtons = new LinearLayout(this);
+        logButtons.setOrientation(LinearLayout.HORIZONTAL);
+        content.addView(logButtons, matchWidthWrapHeightWithTopMargin(8));
+
+        Button refreshLogButton = new Button(this);
+        refreshLogButton.setText("Refresh log");
+        refreshLogButton.setOnClickListener(v -> refreshLog());
+        logButtons.addView(refreshLogButton, weightedWrapHeight());
+
+        Button clearLogButton = new Button(this);
+        clearLogButton.setText("Clear log");
+        clearLogButton.setOnClickListener(v -> {
+            GatewayLog.clear(this);
+            refreshLog();
+        });
+        LinearLayout.LayoutParams clearParams = weightedWrapHeight();
+        clearParams.leftMargin = dp(8);
+        logButtons.addView(clearLogButton, clearParams);
+
+        logText = new TextView(this);
+        logText.setTextSize(12);
+        logText.setTextIsSelectable(true);
+        logText.setPadding(dp(8), dp(8), dp(8), dp(8));
+        content.addView(logText, matchWidthWrapHeightWithTopMargin(8));
+
         return scrollView;
     }
 
-    private boolean saveWebhook() {
+    private boolean saveSettings() {
         String webhookUrl = webhookInput.getText().toString().trim();
         if (!webhookUrl.isEmpty() && !DiscordWebhookClient.isDiscordWebhookUrl(webhookUrl)) {
             saveStatus.setText("Enter a valid Discord webhook URL.");
             return false;
         }
 
+        String lineToken = lineTokenInput.getText().toString().trim();
+        String lineRecipient = lineRecipientInput.getText().toString().trim();
+        if (lineToken.isEmpty() != lineRecipient.isEmpty()) {
+            saveStatus.setText("Enter both LINE token and LINE recipient ID, or leave both empty.");
+            return false;
+        }
+
         SettingsStore.setWebhookUrl(this, webhookUrl);
-        saveStatus.setText(webhookUrl.isEmpty() ? "Webhook cleared." : "Webhook saved.");
+        SettingsStore.setLineChannelAccessToken(this, lineToken);
+        SettingsStore.setLineRecipientId(this, lineRecipient);
+        saveStatus.setText("Settings saved.");
+        GatewayLog.add(this, "Settings saved");
+        refreshLog();
         return true;
     }
 
     private void onIncludeBodyChanged(CompoundButton button, boolean checked) {
         SettingsStore.setIncludeMessageBody(this, checked);
+        GatewayLog.add(this, checked
+                ? "SMS body forwarding enabled"
+                : "SMS body forwarding disabled");
+        refreshLog();
     }
 
     private void requestSmsPermission() {
@@ -228,13 +304,19 @@ public final class MainActivity extends Activity {
             startService(intent);
         }
         SettingsStore.setBackgroundEnabled(this, true);
+        GatewayLog.add(this, "Background service started");
+        saveStatus.setText("Background service started.");
         refreshBackgroundState();
+        refreshLog();
     }
 
     private void stopGatewayService() {
         stopService(new Intent(this, GatewayForegroundService.class));
         SettingsStore.setBackgroundEnabled(this, false);
+        GatewayLog.add(this, "Background service stopped");
+        saveStatus.setText("Background service stopped.");
         refreshBackgroundState();
+        refreshLog();
     }
 
     private void refreshBackgroundState() {
@@ -248,20 +330,27 @@ public final class MainActivity extends Activity {
     }
 
     private void sendTestMessage() {
-        if (!saveWebhook()) {
+        if (!saveSettings()) {
             return;
         }
         testButton.setEnabled(false);
         saveStatus.setText("Sending test message...");
         executor.execute(() -> {
-            boolean success = DiscordWebhookClient.sendTest(getApplicationContext());
+            boolean success = GatewaySender.sendTest(getApplicationContext());
             runOnUiThread(() -> {
                 testButton.setEnabled(true);
                 saveStatus.setText(success
                         ? "Test message sent."
-                        : "Test message failed. Check the webhook URL and network connection.");
+                        : "Test message failed. Check destination settings and network connection.");
+                refreshLog();
             });
         });
+    }
+
+    private void refreshLog() {
+        if (logText != null) {
+            logText.setText(GatewayLog.read(this));
+        }
     }
 
     private LinearLayout.LayoutParams matchWidthWrapHeight() {
@@ -275,6 +364,14 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = matchWidthWrapHeight();
         params.topMargin = dp(marginDp);
         return params;
+    }
+
+    private LinearLayout.LayoutParams weightedWrapHeight() {
+        return new LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+        );
     }
 
     private int dp(int value) {
