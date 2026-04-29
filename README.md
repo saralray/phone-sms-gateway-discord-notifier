@@ -1,4 +1,4 @@
-# SMS Gateway
+# SMS Gateway  (100% VIBE CODED)
 
 Small Android app that forwards incoming SMS messages from the phone to Discord and/or a LINE bot.
 
