@@ -30,7 +30,6 @@ public final class GatewayForegroundService extends Service {
 
     @Override
     public void onDestroy() {
-        SettingsStore.setBackgroundEnabled(this, false);
         GatewayLog.add(this, "Foreground service destroyed");
         super.onDestroy();
     }
@@ -63,11 +62,11 @@ public final class GatewayForegroundService extends Service {
             .setOngoing(true)
             .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
             );
         } else {
             startForeground(NOTIFICATION_ID, notification);

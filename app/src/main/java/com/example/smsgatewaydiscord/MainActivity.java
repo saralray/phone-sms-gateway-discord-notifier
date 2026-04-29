@@ -297,13 +297,9 @@ public final class MainActivity extends Activity {
     }
 
     private void startGatewayService() {
-        Intent intent = new Intent(this, GatewayForegroundService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent);
-        } else {
-            startService(intent);
-        }
+        GatewayServiceStarter.start(this);
         SettingsStore.setBackgroundEnabled(this, true);
+        GatewayRestartScheduler.schedule(this);
         GatewayLog.add(this, "Background service started");
         saveStatus.setText("Background service started.");
         refreshBackgroundState();
@@ -313,6 +309,7 @@ public final class MainActivity extends Activity {
     private void stopGatewayService() {
         stopService(new Intent(this, GatewayForegroundService.class));
         SettingsStore.setBackgroundEnabled(this, false);
+        GatewayRestartScheduler.cancel(this);
         GatewayLog.add(this, "Background service stopped");
         saveStatus.setText("Background service stopped.");
         refreshBackgroundState();
