@@ -9,7 +9,10 @@ final class GatewayServiceStarter {
     }
 
     static void start(Context context) {
-        Intent intent = new Intent(context, GatewayForegroundService.class);
+        start(context, new Intent(context, GatewayForegroundService.class));
+    }
+
+    static void start(Context context, Intent intent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
         } else {

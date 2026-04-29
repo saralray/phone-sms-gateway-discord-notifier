@@ -2,10 +2,14 @@ package com.example.smsgatewaydiscord;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -30,11 +34,13 @@ public final class MainActivity extends Activity {
     private EditText lineRecipientInput;
     private TextView permissionStatus;
     private TextView notificationStatus;
+    private TextView batteryStatus;
     private TextView backgroundStatus;
     private TextView saveStatus;
     private TextView logText;
     private Button permissionButton;
     private Button notificationButton;
+    private Button batteryButton;
     private Button backgroundButton;
     private Button testButton;
 
@@ -44,6 +50,7 @@ public final class MainActivity extends Activity {
         setContentView(buildContentView());
         refreshPermissionState();
         refreshNotificationState();
+        refreshBatteryState();
         refreshBackgroundState();
         if (SettingsStore.backgroundEnabled(this)) {
             startGatewayService();
@@ -55,6 +62,12 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         executor.shutdownNow();
         super.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshBatteryState();
     }
 
     @Override
@@ -154,6 +167,15 @@ public final class MainActivity extends Activity {
         notificationButton.setText("Allow notifications");
         notificationButton.setOnClickListener(v -> requestNotificationPermission());
         content.addView(notificationButton, matchWidthWrapHeightWithTopMargin(8));
+
+        batteryStatus = new TextView(this);
+        batteryStatus.setTextSize(14);
+        content.addView(batteryStatus, matchWidthWrapHeightWithTopMargin(20));
+
+        batteryButton = new Button(this);
+        batteryButton.setText("Allow unrestricted battery");
+        batteryButton.setOnClickListener(v -> requestIgnoreBatteryOptimizations());
+        content.addView(batteryButton, matchWidthWrapHeightWithTopMargin(8));
 
         backgroundStatus = new TextView(this);
         backgroundStatus.setTextSize(14);
@@ -283,6 +305,39 @@ public final class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    private void refreshBatteryState() {
+        boolean ignoringOptimizations = isIgnoringBatteryOptimizations();
+        batteryStatus.setText(ignoringOptimizations
+                ? "Battery optimization is unrestricted for this app."
+                : "Unrestricted battery mode helps the gateway survive app cleanup.");
+        batteryButton.setEnabled(!ignoringOptimizations);
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        PowerManager powerManager = getSystemService(PowerManager.class);
+        return powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void requestIgnoreBatteryOptimizations() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()) {
+            refreshBatteryState();
+            return;
+        }
+
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        }
+        GatewayLog.add(this, "Battery optimization settings opened");
+        refreshLog();
+    }
+
     private void toggleBackgroundService() {
         if (SettingsStore.backgroundEnabled(this)) {
             stopGatewayService();
@@ -307,9 +362,9 @@ public final class MainActivity extends Activity {
     }
 
     private void stopGatewayService() {
-        stopService(new Intent(this, GatewayForegroundService.class));
         SettingsStore.setBackgroundEnabled(this, false);
         GatewayRestartScheduler.cancel(this);
+        stopService(new Intent(this, GatewayForegroundService.class));
         GatewayLog.add(this, "Background service stopped");
         saveStatus.setText("Background service stopped.");
         refreshBackgroundState();

@@ -25,9 +25,10 @@ Small Android app that forwards incoming SMS messages from the phone to Discord 
    - LINE: paste your Messaging API channel access token and recipient ID.
 5. Open the app, save settings, and allow SMS receiving permission.
 6. Allow notifications if prompted.
-7. Press **Start background service**.
-8. Press **Send test to Discord** to confirm the webhook works.
-9. Check the in-app log if a send fails.
+7. Press **Allow unrestricted battery** and approve the Android battery optimization prompt.
+8. Press **Start background service**.
+9. Press **Send test message** to confirm the destination works.
+10. Check the in-app log if a send fails.
 
 After a phone reboot, the app will request restarting the background service automatically if it was enabled before reboot. Some Android vendors still require allowing autostart or disabling battery optimization for reliable background operation.
 
@@ -54,5 +55,6 @@ For a LINE push message to be delivered, the user must have added your LINE Offi
 
 - The Discord webhook URL and LINE channel access token are secrets.
 - Keep the persistent notification active for the most reliable background operation.
-- Some Android vendors restrict background work aggressively. If messages stop forwarding, disable battery optimization for this app.
+- Some Android vendors restrict background work aggressively. Use the in-app **Allow unrestricted battery** button, and enable any vendor-specific Autostart/Run in background setting for this app.
+- Android does not allow an app to keep receiving broadcasts after the user force-stops it from system settings or after an OEM tool force-stops the package. Open the app again after a force stop.
 - This app forwards only messages received while it is installed and has SMS permission.
