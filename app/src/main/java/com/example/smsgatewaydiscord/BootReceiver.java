@@ -26,11 +26,13 @@ public final class BootReceiver extends BroadcastReceiver {
         }
 
         if (!hasNotificationPermission(context)) {
-            GatewayLog.add(context, action + "; notification permission is missing");
-            return;
+            // A foreground service still runs without POST_NOTIFICATIONS (the notification
+            // is just suppressed on Android 13+), so restart anyway instead of skipping.
+            GatewayLog.add(context, action + "; notification permission missing, starting anyway");
         }
 
         GatewayRestartScheduler.schedule(context);
+        GatewayRestartScheduler.scheduleWatchdog(context);
         try {
             GatewayServiceStarter.start(context);
             GatewayLog.add(context, action + "; background service restart requested");

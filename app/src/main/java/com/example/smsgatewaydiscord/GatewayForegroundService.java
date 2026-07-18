@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,6 +20,10 @@ public final class GatewayForegroundService extends Service {
     static final String EXTRA_SMS_BODY = "sms_body";
     static final String EXTRA_SMS_TIMESTAMP = "sms_timestamp";
 
+    /** True while the service is in the foreground; read by the watchdog to detect a silent death. */
+    static volatile boolean RUNNING = false;
+
+    private static final String TAG = "GatewayFgService";
     private static final String CHANNEL_ID = "sms_gateway_background";
     private static final int NOTIFICATION_ID = 42;
 
@@ -35,6 +40,7 @@ public final class GatewayForegroundService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         SettingsStore.setBackgroundEnabled(this, true);
+        GatewayRestartScheduler.scheduleWatchdog(this);
         if (intent != null && ACTION_SEND_SMS.equals(intent.getAction())) {
             SmsMessageData sms = new SmsMessageData(
                     intent.getStringExtra(EXTRA_SMS_SENDER),
@@ -48,6 +54,7 @@ public final class GatewayForegroundService extends Service {
 
     @Override
     public void onDestroy() {
+        RUNNING = false;
         GatewayLog.add(this, "Foreground service destroyed");
         executor.shutdownNow();
         if (SettingsStore.backgroundEnabled(this)) {
@@ -93,14 +100,28 @@ public final class GatewayForegroundService extends Service {
             .setOngoing(true)
             .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
-            );
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            RUNNING = true;
+        } catch (RuntimeException e) {
+            // Android 12+ can reject a background foreground-service start
+            // (ForegroundServiceStartNotAllowedException) or enforce type rules on 14+.
+            // Don't crash the process: mark not running, stop, and retry later via the job.
+            RUNNING = false;
+            Log.w(TAG, "Unable to enter foreground", e);
+            GatewayLog.add(this, "Foreground start blocked: " + e.getClass().getSimpleName());
+            if (SettingsStore.backgroundEnabled(this)) {
+                GatewayRestartScheduler.schedule(this);
+            }
+            stopSelf();
         }
     }
 

@@ -355,6 +355,7 @@ public final class MainActivity extends Activity {
         GatewayServiceStarter.start(this);
         SettingsStore.setBackgroundEnabled(this, true);
         GatewayRestartScheduler.schedule(this);
+        GatewayRestartScheduler.scheduleWatchdog(this);
         GatewayLog.add(this, "Background service started");
         saveStatus.setText("Background service started.");
         refreshBackgroundState();
@@ -363,7 +364,7 @@ public final class MainActivity extends Activity {
 
     private void stopGatewayService() {
         SettingsStore.setBackgroundEnabled(this, false);
-        GatewayRestartScheduler.cancel(this);
+        GatewayRestartScheduler.cancelAll(this);
         stopService(new Intent(this, GatewayForegroundService.class));
         GatewayLog.add(this, "Background service stopped");
         saveStatus.setText("Background service stopped.");

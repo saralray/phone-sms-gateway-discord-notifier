@@ -10,6 +10,7 @@ Small Android app that forwards incoming SMS messages from the phone to Discord 
 - Incoming SMS forwarding with sender, timestamp, and body.
 - Optional toggle to hide SMS body content.
 - Foreground background service with a persistent notification.
+- Self-healing watchdog: a persistent periodic job re-checks the service about every 15 minutes and restarts it if the system killed it silently, on top of an immediate restart when the app is swiped away.
 - Optional background service restart after phone reboot.
 - Local in-app log with recent receive/send results.
 - Discord mention parsing disabled to avoid accidental pings.
@@ -30,7 +31,7 @@ Small Android app that forwards incoming SMS messages from the phone to Discord 
 9. Press **Send test message** to confirm the destination works.
 10. Check the in-app log if a send fails.
 
-After a phone reboot, the app will request restarting the background service automatically if it was enabled before reboot. Some Android vendors still require allowing autostart or disabling battery optimization for reliable background operation.
+After a phone reboot, the app will request restarting the background service automatically if it was enabled before reboot. While background mode is enabled, a persistent periodic watchdog keeps re-checking that the service is alive and restarts it if Android or a vendor battery manager killed it, so it keeps running without reopening the app. Some Android vendors still require allowing autostart or disabling battery optimization for reliable background operation.
 
 The project uses:
 
