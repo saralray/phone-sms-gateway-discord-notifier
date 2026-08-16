@@ -26,6 +26,10 @@ final class DiscordWebhookClient {
     }
 
     static boolean postSms(Context context, SmsMessageData sms) {
+        return postText(context, GatewayMessageFormatter.formatSms(context, sms));
+    }
+
+    static boolean postText(Context context, String text) {
         String webhookUrl = SettingsStore.getWebhookUrl(context);
         if (!isDiscordWebhookUrl(webhookUrl)) {
             Log.w(TAG, "Discord webhook URL is missing or invalid");
@@ -33,9 +37,9 @@ final class DiscordWebhookClient {
         }
 
         try {
-            return postJson(webhookUrl, buildPayload(context, sms));
+            return postJson(webhookUrl, buildPayload(text));
         } catch (JSONException | IOException e) {
-            Log.e(TAG, "Failed to post SMS to Discord", e);
+            Log.e(TAG, "Failed to post message to Discord", e);
             return false;
         }
     }
@@ -58,13 +62,10 @@ final class DiscordWebhookClient {
                 || trimmed.startsWith("https://discordapp.com/api/webhooks/");
     }
 
-    private static JSONObject buildPayload(Context context, SmsMessageData sms) throws JSONException {
+    private static JSONObject buildPayload(String text) throws JSONException {
         JSONObject payload = new JSONObject();
         payload.put("username", "Android SMS Gateway");
-        payload.put("content", GatewayMessageFormatter.truncate(
-                GatewayMessageFormatter.formatSms(context, sms),
-                DISCORD_CONTENT_LIMIT
-        ));
+        payload.put("content", GatewayMessageFormatter.truncate(text, DISCORD_CONTENT_LIMIT));
 
         JSONObject allowedMentions = new JSONObject();
         allowedMentions.put("parse", new JSONArray());
