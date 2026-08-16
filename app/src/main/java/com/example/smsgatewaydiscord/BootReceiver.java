@@ -20,6 +20,10 @@ public final class BootReceiver extends BroadcastReceiver {
             return;
         }
 
+        if (SettingsStore.heartbeatEnabled(context)) {
+            GatewayHeartbeatScheduler.schedule(context);
+        }
+
         if (!SettingsStore.backgroundEnabled(context)) {
             GatewayLog.add(context, "Boot received; background service is disabled");
             return;

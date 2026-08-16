@@ -32,6 +32,10 @@ final class LineBotClient {
     }
 
     static boolean postSms(Context context, SmsMessageData sms) {
+        return postText(context, GatewayMessageFormatter.formatSms(context, sms));
+    }
+
+    static boolean postText(Context context, String text) {
         String token = SettingsStore.getLineChannelAccessToken(context);
         String recipientId = SettingsStore.getLineRecipientId(context);
         if (token.isEmpty() || recipientId.isEmpty()) {
@@ -40,24 +44,17 @@ final class LineBotClient {
         }
 
         try {
-            return postJson(token, buildPayload(context, recipientId, sms));
+            return postJson(token, buildPayload(recipientId, text));
         } catch (JSONException | IOException e) {
-            Log.e(TAG, "Failed to post SMS to LINE", e);
+            Log.e(TAG, "Failed to post message to LINE", e);
             return false;
         }
     }
 
-    private static JSONObject buildPayload(
-            Context context,
-            String recipientId,
-            SmsMessageData sms
-    ) throws JSONException {
+    private static JSONObject buildPayload(String recipientId, String text) throws JSONException {
         JSONObject message = new JSONObject();
         message.put("type", "text");
-        message.put("text", GatewayMessageFormatter.truncate(
-                GatewayMessageFormatter.formatSms(context, sms),
-                LINE_TEXT_LIMIT
-        ));
+        message.put("text", GatewayMessageFormatter.truncate(text, LINE_TEXT_LIMIT));
 
         JSONArray messages = new JSONArray();
         messages.put(message);

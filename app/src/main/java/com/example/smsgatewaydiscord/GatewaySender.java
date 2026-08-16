@@ -7,24 +7,40 @@ final class GatewaySender {
     }
 
     static boolean postSms(Context context, SmsMessageData sms) {
+        return dispatch(
+                context,
+                GatewayMessageFormatter.formatSms(context, sms),
+                "from " + sms.sender
+        );
+    }
+
+    static boolean sendHeartbeat(Context context) {
+        return dispatch(
+                context,
+                GatewayMessageFormatter.formatHeartbeat(context, System.currentTimeMillis()),
+                "heartbeat"
+        );
+    }
+
+    private static boolean dispatch(Context context, String text, String label) {
         boolean attempted = false;
         boolean success = false;
 
         if (!SettingsStore.getWebhookUrl(context).isEmpty()) {
             attempted = true;
-            boolean discordSuccess = DiscordWebhookClient.postSms(context, sms);
+            boolean discordSuccess = DiscordWebhookClient.postText(context, text);
             GatewayLog.add(context, discordSuccess
-                    ? "Discord send ok from " + sms.sender
-                    : "Discord send failed from " + sms.sender);
+                    ? "Discord send ok " + label
+                    : "Discord send failed " + label);
             success = discordSuccess || success;
         }
 
         if (LineBotClient.hasConfig(context)) {
             attempted = true;
-            boolean lineSuccess = LineBotClient.postSms(context, sms);
+            boolean lineSuccess = LineBotClient.postText(context, text);
             GatewayLog.add(context, lineSuccess
-                    ? "LINE send ok from " + sms.sender
-                    : "LINE send failed from " + sms.sender);
+                    ? "LINE send ok " + label
+                    : "LINE send failed " + label);
             success = lineSuccess || success;
         }
 

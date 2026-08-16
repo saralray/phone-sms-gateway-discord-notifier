@@ -19,6 +19,15 @@ final class GatewayMessageFormatter {
         return content.toString();
     }
 
+    static String formatHeartbeat(Context context, long timestampMillis) {
+        String when = DateFormat.format("yyyy-MM-dd HH:mm:ss z", timestampMillis).toString();
+        int minutes = SettingsStore.heartbeatIntervalMinutes(context);
+        return "SMS Gateway heartbeat\n"
+                + "Time: " + when + "\n"
+                + "The gateway is alive. Expect the next heartbeat in about "
+                + minutes + " minutes; silence means the gateway was stopped.";
+    }
+
     static String truncate(String value, int limit) {
         if (value.length() <= limit) {
             return value;

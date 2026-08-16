@@ -32,17 +32,21 @@ public final class MainActivity extends Activity {
     private EditText webhookInput;
     private EditText lineTokenInput;
     private EditText lineRecipientInput;
+    private EditText heartbeatIntervalInput;
     private TextView permissionStatus;
     private TextView notificationStatus;
     private TextView batteryStatus;
+    private TextView autostartStatus;
     private TextView backgroundStatus;
     private TextView saveStatus;
     private TextView logText;
     private Button permissionButton;
     private Button notificationButton;
     private Button batteryButton;
+    private Button autostartButton;
     private Button backgroundButton;
     private Button testButton;
+    private Switch heartbeatSwitch;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,9 +55,14 @@ public final class MainActivity extends Activity {
         refreshPermissionState();
         refreshNotificationState();
         refreshBatteryState();
+        refreshAutostartState();
         refreshBackgroundState();
         if (SettingsStore.backgroundEnabled(this)) {
             startGatewayService();
+        }
+        // A force-stop cancels every job, so re-arm the heartbeat whenever the user returns.
+        if (SettingsStore.heartbeatEnabled(this)) {
+            GatewayHeartbeatScheduler.schedule(this);
         }
         refreshLog();
     }
@@ -177,6 +186,15 @@ public final class MainActivity extends Activity {
         batteryButton.setOnClickListener(v -> requestIgnoreBatteryOptimizations());
         content.addView(batteryButton, matchWidthWrapHeightWithTopMargin(8));
 
+        autostartStatus = new TextView(this);
+        autostartStatus.setTextSize(14);
+        content.addView(autostartStatus, matchWidthWrapHeightWithTopMargin(20));
+
+        autostartButton = new Button(this);
+        autostartButton.setText("Open autostart settings");
+        autostartButton.setOnClickListener(v -> openAutostartSettings());
+        content.addView(autostartButton, matchWidthWrapHeightWithTopMargin(8));
+
         backgroundStatus = new TextView(this);
         backgroundStatus.setTextSize(14);
         content.addView(backgroundStatus, matchWidthWrapHeightWithTopMargin(20));
@@ -184,6 +202,31 @@ public final class MainActivity extends Activity {
         backgroundButton = new Button(this);
         backgroundButton.setOnClickListener(v -> toggleBackgroundService());
         content.addView(backgroundButton, matchWidthWrapHeightWithTopMargin(8));
+
+        TextView heartbeatTitle = new TextView(this);
+        heartbeatTitle.setText("Heartbeat");
+        heartbeatTitle.setTextSize(18);
+        content.addView(heartbeatTitle, matchWidthWrapHeightWithTopMargin(24));
+
+        TextView heartbeatDescription = new TextView(this);
+        heartbeatDescription.setText("Send a periodic message to the same destinations, so that "
+                + "silence tells you the gateway was stopped.");
+        heartbeatDescription.setTextSize(14);
+        content.addView(heartbeatDescription, matchWidthWrapHeightWithTopMargin(8));
+
+        heartbeatIntervalInput = new EditText(this);
+        heartbeatIntervalInput.setHint("Heartbeat interval in minutes, minimum "
+                + SettingsStore.MIN_HEARTBEAT_INTERVAL_MINUTES);
+        heartbeatIntervalInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        heartbeatIntervalInput.setSingleLine(true);
+        heartbeatIntervalInput.setText(String.valueOf(SettingsStore.heartbeatIntervalMinutes(this)));
+        content.addView(heartbeatIntervalInput, matchWidthWrapHeightWithTopMargin(8));
+
+        heartbeatSwitch = new Switch(this);
+        heartbeatSwitch.setText("Send periodic heartbeat");
+        heartbeatSwitch.setChecked(SettingsStore.heartbeatEnabled(this));
+        heartbeatSwitch.setOnCheckedChangeListener(this::onHeartbeatEnabledChanged);
+        content.addView(heartbeatSwitch, matchWidthWrapHeightWithTopMargin(12));
 
         testButton = new Button(this);
         testButton.setText("Send test message");
@@ -242,9 +285,16 @@ public final class MainActivity extends Activity {
             return false;
         }
 
+        if (!applyHeartbeatInterval()) {
+            return false;
+        }
+
         SettingsStore.setWebhookUrl(this, webhookUrl);
         SettingsStore.setLineChannelAccessToken(this, lineToken);
         SettingsStore.setLineRecipientId(this, lineRecipient);
+        if (SettingsStore.heartbeatEnabled(this)) {
+            GatewayHeartbeatScheduler.schedule(this);
+        }
         saveStatus.setText("Settings saved.");
         GatewayLog.add(this, "Settings saved");
         refreshLog();
@@ -336,6 +386,74 @@ public final class MainActivity extends Activity {
         }
         GatewayLog.add(this, "Battery optimization settings opened");
         refreshLog();
+    }
+
+    private void refreshAutostartState() {
+        boolean available = VendorAutostartSettings.findIntent(this) != null;
+        autostartStatus.setText(available
+                ? "This phone can force-stop the gateway during cleanup. Enable autostart for "
+                        + "SMS Gateway, and lock the app in the recents screen, so cleanup skips it."
+                : "This phone has no vendor autostart screen. Open app details if cleanup keeps "
+                        + "stopping the gateway.");
+        autostartButton.setText(available ? "Open autostart settings" : "Open app details");
+    }
+
+    private void openAutostartSettings() {
+        Intent intent = VendorAutostartSettings.findIntent(this);
+        if (intent == null) {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:" + getPackageName()));
+        }
+
+        try {
+            startActivity(intent);
+            GatewayLog.add(this, "Autostart settings opened");
+        } catch (ActivityNotFoundException | SecurityException e) {
+            saveStatus.setText("This phone did not allow opening the autostart screen. "
+                    + "Enable autostart manually in the security or battery settings.");
+            GatewayLog.add(this, "Autostart settings unavailable");
+        }
+        refreshLog();
+    }
+
+    private void onHeartbeatEnabledChanged(CompoundButton button, boolean checked) {
+        if (checked && !applyHeartbeatInterval()) {
+            heartbeatSwitch.setChecked(false);
+            return;
+        }
+
+        SettingsStore.setHeartbeatEnabled(this, checked);
+        if (checked) {
+            GatewayHeartbeatScheduler.schedule(this);
+            saveStatus.setText("Heartbeat enabled every "
+                    + SettingsStore.heartbeatIntervalMinutes(this) + " minutes.");
+        } else {
+            GatewayHeartbeatScheduler.cancel(this);
+            GatewayLog.add(this, "Heartbeat disabled");
+            saveStatus.setText("Heartbeat disabled.");
+        }
+        refreshLog();
+    }
+
+    /** Stores the interval field. Returns false and reports the reason when it is unusable. */
+    private boolean applyHeartbeatInterval() {
+        String raw = heartbeatIntervalInput.getText().toString().trim();
+        int minutes;
+        try {
+            minutes = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            saveStatus.setText("Enter the heartbeat interval as a whole number of minutes.");
+            return false;
+        }
+
+        if (minutes < SettingsStore.MIN_HEARTBEAT_INTERVAL_MINUTES) {
+            saveStatus.setText("Android does not run periodic work more often than every "
+                    + SettingsStore.MIN_HEARTBEAT_INTERVAL_MINUTES + " minutes.");
+            return false;
+        }
+
+        SettingsStore.setHeartbeatIntervalMinutes(this, minutes);
+        return true;
     }
 
     private void toggleBackgroundService() {
